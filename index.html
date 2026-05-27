@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VintageCafe 予約管理表｜謎解きRPイベント「約束」</title>
+<meta property="og:title" content="🦉 謎解きRPイベント「約束」予約管理表">
+<meta property="og:description" content="VintageCafe｜2025年6月15日（月）〜6月21日（日）｜①21:30〜24:00　②24:00〜26:30">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#7C6F5E">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Helvetica Neue', 'Hiragino Sans', 'Meiryo', sans-serif;
+    background: #F7F3EE; color: #3D3530;
+    padding: 2rem 1rem; min-height: 100vh;
+  }
+  .container { max-width: 860px; margin: 0 auto; }
+  header { margin-bottom: 1.5rem; }
+  header h1 { font-size: 17px; font-weight: 600; color: #3D3530; letter-spacing: 0.02em; margin-bottom: 4px; }
+  header p { font-size: 12px; color: #8C7B6E; }
+  .sync-bar {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 11px; color: #8C7B6E; margin-bottom: 1rem; height: 20px;
+  }
+  .sync-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #C5B9AE; flex-shrink: 0; transition: background 0.3s;
+  }
+  .sync-dot.syncing { background: #E8A84A; }
+  .sync-dot.synced  { background: #5A8A5A; }
+  .sync-dot.error   { background: #C05A5A; }
+  .table-wrap {
+    border: 0.5px solid #D9D0C0; border-radius: 12px;
+    overflow: hidden; background: #fff;
+  }
+  .col-header-row {
+    display: grid; grid-template-columns: 80px 1fr 1fr;
+    background: #F0EBE1; border-bottom: 0.5px solid #D9D0C0;
+  }
+  .col-header {
+    font-size: 11px; font-weight: 600; color: #7C6F5E;
+    padding: 8px 14px; text-align: center; letter-spacing: 0.03em;
+  }
+  .col-header:not(:last-child) { border-right: 0.5px solid #D9D0C0; }
+  .day-row {
+    display: grid; grid-template-columns: 80px 1fr 1fr;
+    border-bottom: 0.5px solid #E8E0D4;
+  }
+  .day-row:last-child { border-bottom: none; }
+  .date-cell {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    border-right: 0.5px solid #D9D0C0; background: #FAF7F2; padding: 12px 6px;
+  }
+  .date-num { font-size: 15px; font-weight: 600; color: #3D3530; }
+  .date-day { font-size: 11px; color: #8C7B6E; margin-top: 1px; }
+  .slot-cell {
+    padding: 12px 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .slot-cell:not(:last-child) { border-right: 0.5px solid #E8E0D4; }
+  .slot-cell:nth-child(3) { background: #FDFAF6; }
+  .guest-row { display: flex; gap: 8px; }
+  .guest-block { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+  .field-label { font-size: 10px; color: #A09080; letter-spacing: 0.02em; }
+  input[type="text"] {
+    width: 100%; height: 28px; font-size: 12px; font-family: inherit;
+    color: #3D3530; background: #FAF7F2;
+    border: 0.5px solid #D9D0C0; border-radius: 6px;
+    padding: 0 8px; outline: none;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  input[type="text"]:focus { border-color: #A09080; background: #fff; }
+  input[type="text"]::placeholder { color: #C5B9AE; }
+  @keyframes flash {
+    0%   { background: #EAF3DE; border-color: #7AAA7A; }
+    100% { background: #FAF7F2; border-color: #D9D0C0; }
+  }
+  .remote-flash { animation: flash 1.5s ease-out forwards; }
+  .status-row { display: flex; justify-content: flex-end; margin-top: 2px; }
+  .status {
+    font-size: 10px; font-weight: 600; letter-spacing: 0.05em;
+    padding: 2px 8px; border-radius: 10px;
+  }
+  .open   { color: #5A8A5A; background: #EAF3DE; }
+  .booked { color: #8A3A3A; background: #FAECEC; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>🦉 VintageCafe　謎解きRPイベント「約束」　予約管理表</h1>
+    <p>2025年 6月15日（月）〜 6月21日（日）　　① 21:30〜24:00　／　② 24:00〜26:30</p>
+  </header>
+  <div class="sync-bar">
+    <div class="sync-dot" id="syncDot"></div>
+    <span id="syncText">接続中...</span>
+  </div>
+  <div class="table-wrap">
+    <div class="col-header-row">
+      <div class="col-header">日付</div>
+      <div class="col-header">① 21:30〜24:00</div>
+      <div class="col-header">② 24:00〜26:30</div>
+    </div>
+    <div id="table"></div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getDatabase, ref, onValue, update } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyAWRjfmCey8Auiqml0LogwOYXY-PGE6vaw",
+  authDomain: "vintagecafe-yoyaku.firebaseapp.com",
+  databaseURL: "https://vintagecafe-yoyaku-default-rtdb.firebaseio.com",
+  projectId: "vintagecafe-yoyaku",
+  storageBucket: "vintagecafe-yoyaku.firebasestorage.app",
+  messagingSenderId: "1063182848594",
+  appId: "1:1063182848594:web:baaba1f1f045c1e3fb058b"
+};
+
+const app = initializeApp(firebaseConfig);
+const db  = getDatabase(app);
+const dbRef = ref(db, "yoyaku");
+
+const dot = document.getElementById("syncDot");
+const txt = document.getElementById("syncText");
+
+function setSyncState(state, msg) {
+  dot.className = "sync-dot " + state;
+  txt.textContent = msg;
+}
+
+const days = [
+  { label:"6/15", day:"月" },
+  { label:"6/16", day:"火" },
+  { label:"6/17", day:"水" },
+  { label:"6/18", day:"木" },
+  { label:"6/19", day:"金" },
+  { label:"6/20", day:"土" },
+  { label:"6/21", day:"日" },
+];
+const FIELDS = ["g1name","g1tel","g2name","g2tel"];
+
+// Build DOM
+const tableEl = document.getElementById("table");
+days.forEach((d, di) => {
+  const row = document.createElement("div");
+  row.className = "day-row";
+  let html = `<div class="date-cell"><span class="date-num">${d.label}</span><span class="date-day">（${d.day}）</span></div>`;
+  [0,1].forEach(si => {
+    const base = `d${di}s${si}`;
+    html += `
+    <div class="slot-cell">
+      <div class="guest-row">
+        <div class="guest-block">
+          <span class="field-label">お客様①　お名前</span>
+          <input type="text" id="${base}g1name" placeholder="名前">
+          <span class="field-label" style="margin-top:4px;">電話番号</span>
+          <input type="text" id="${base}g1tel" placeholder="00000000000" inputmode="numeric">
+        </div>
+        <div class="guest-block">
+          <span class="field-label">お客様②　お名前</span>
+          <input type="text" id="${base}g2name" placeholder="名前">
+          <span class="field-label" style="margin-top:4px;">電話番号</span>
+          <input type="text" id="${base}g2tel" placeholder="00000000000" inputmode="numeric">
+        </div>
+      </div>
+      <div class="status-row"><span class="status open" id="${base}status">空き</span></div>
+    </div>`;
+  });
+  row.innerHTML = html;
+  tableEl.appendChild(row);
+});
+
+function updateStatus(base) {
+  const n1 = document.getElementById(base+"g1name")?.value || "";
+  const n2 = document.getElementById(base+"g2name")?.value || "";
+  const el = document.getElementById(base+"status");
+  if (!el) return;
+  if (n1.trim() || n2.trim()) {
+    el.textContent = "予約済"; el.className = "status booked";
+  } else {
+    el.textContent = "空き"; el.className = "status open";
+  }
+}
+
+// Firebase → DOM（リモート更新を反映）
+let isRemoteUpdate = false;
+onValue(dbRef, (snapshot) => {
+  const data = snapshot.val() || {};
+  isRemoteUpdate = true;
+  days.forEach((_, di) => {
+    [0,1].forEach(si => {
+      const base = `d${di}s${si}`;
+      FIELDS.forEach(f => {
+        const el = document.getElementById(base + f);
+        if (!el) return;
+        const newVal = data[base + "_" + f] || "";
+        if (el.value !== newVal) {
+          el.value = newVal;
+          el.classList.remove("remote-flash");
+          void el.offsetWidth;
+          el.classList.add("remote-flash");
+        }
+      });
+      updateStatus(base);
+    });
+  });
+  isRemoteUpdate = false;
+  setSyncState("synced", "同期済み ✓");
+});
+
+// DOM → Firebase（入力をリアルタイムで保存）
+let saveTimer = null;
+function scheduleSave() {
+  if (isRemoteUpdate) return;
+  setSyncState("syncing", "同期中...");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const updates = {};
+    days.forEach((_, di) => {
+      [0,1].forEach(si => {
+        const base = `d${di}s${si}`;
+        FIELDS.forEach(f => {
+          const el = document.getElementById(base + f);
+          if (el) updates[base + "_" + f] = el.value;
+        });
+      });
+    });
+    update(dbRef, updates)
+      .then(() => setSyncState("synced", "同期済み ✓"))
+      .catch(() => setSyncState("error", "同期エラー — 再読み込みしてください"));
+  }, 500);
+}
+
+days.forEach((_, di) => {
+  [0,1].forEach(si => {
+    const base = `d${di}s${si}`;
+    FIELDS.forEach(f => {
+      const el = document.getElementById(base + f);
+      if (el) {
+        el.addEventListener("input", () => { updateStatus(base); scheduleSave(); });
+      }
+    });
+  });
+});
+</script>
+</body>
+</html>
